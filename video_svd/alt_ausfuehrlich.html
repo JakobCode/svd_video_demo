@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Video-SVD">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<title>SVD eines Videos</title>
+<style>
+@font-face{font-family:MI;src:url(math-italic.woff2) format("woff2")}
+@font-face{font-family:MR;src:url(math-main.woff2) format("woff2")}
+/* Farben: U petrol, Sigma orange, V blau -- überall gleich (Formel, Matrizen, Bausteine) */
+:root{--navy:#16244A;--u:#00808c;--s:#E07B00;--v:#1F4FD1;--linie:#d8dde8;--grau:#5b6275;--flaeche:#f3f5fa}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{font:17px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--navy);background:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app{height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;gap:10px;
+ padding:calc(10px + env(safe-area-inset-top)) 20px calc(12px + env(safe-area-inset-bottom))}
+.zahl{font-variant-numeric:tabular-nums}
+.m{font-family:MI,"STIX Two Math","Cambria Math",serif;font-style:normal;font-weight:400}.r{font-family:MR,"STIX Two Text",serif;font-style:normal;font-weight:400}
+.cu{color:var(--u)}.cs{color:var(--s)}.cv{color:var(--v)}
+sub,sup{font-size:.68em;line-height:0}
+sup.r{margin-left:.06em}
+select,button{font:inherit;color:inherit;background:#fff;border:1px solid var(--linie);border-radius:9px;height:44px;touch-action:manipulation}
+select{padding:0 10px;max-width:230px;min-width:0}button{min-width:44px;cursor:pointer;padding:0 14px}
+button:disabled{opacity:.35}
+:focus-visible,.symbol:focus-within{outline:3px solid var(--s);outline-offset:2px}
+header{display:flex;align-items:center;gap:14px;min-height:46px}
+#formel{font-size:34px;line-height:1;white-space:nowrap}#formel .r{margin:0 .12em}
+#status{flex:1;min-width:0;color:var(--grau);font-size:15px;text-align:right}#status.fehler{color:#b00020}
+.wahl{display:flex;background:var(--flaeche);border-radius:11px;padding:3px}
+.wahl button{border:0;background:none;height:40px;border-radius:8px;font-weight:600;color:var(--grau);white-space:nowrap}
+.wahl button[aria-pressed=true]{background:var(--navy);color:#fff}
+.symbol{color:var(--grau);position:relative;width:44px;height:44px;display:grid;place-items:center;border-radius:8px;flex:none}
+.symbol input{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:0;cursor:pointer}
+/* Videos */
+#gross{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;min-height:0}
+.feld{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
+.kopf{display:flex;align-items:baseline;justify-content:center;gap:12px;height:34px;flex:none;white-space:nowrap}
+h2{font-size:20px;margin:0;font-weight:650}
+.kopf .zahl{color:var(--grau);font-size:15px}
+#summe{font-size:23px}
+.bild{flex:1;min-height:0;position:relative}
+.bild canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#app[data-modus=orig] #gross,#app[data-modus=svd] #gross{grid-template-columns:minmax(0,1fr)}
+#app[data-modus=orig] #rechnung,#app[data-rechnung=aus] #rechnung{display:none}
+#zeigrech[aria-pressed=true]{background:var(--s);border-color:var(--s);color:#1a1200}#zeigrech{font-weight:600}
+#app[data-modus=orig] #frek,#app[data-modus=svd] #forig{display:none}
+.leiste{display:flex;align-items:center;gap:12px}
+#play{width:60px;background:var(--navy);color:#fff;border:0;display:grid;place-items:center;flex:none;padding:0}
+#film{flex:1;min-width:0;height:44px;touch-action:none;cursor:pointer;display:block;border-radius:6px}
+/* Rechenteil */
+#rechnung{background:var(--flaeche);border-radius:14px;padding:10px 16px 12px;display:grid;gap:10px}
+#oben{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
+#oben .wahl{background:#e6eaf3}#oben .wahl button[aria-pressed=true]{background:var(--s);color:#1a1200}
+.stufe{display:flex;align-items:center;gap:4px}.stufe button{min-width:42px;height:42px;padding:0;font-size:22px;line-height:1}
+.k{min-width:38px;text-align:center;font-weight:700;font-size:21px;color:#b55f00}
+#werte{margin-left:auto;display:flex;gap:22px;color:var(--grau)}#werte b{color:var(--navy);font-size:21px;margin-left:6px}
+#matrizen{display:grid;grid-template-columns:minmax(90px,.9fr) auto minmax(70px,.55fr) auto minmax(200px,1.75fr) auto minmax(90px,.9fr);gap:4px 10px;align-items:center}
+#matrizen>.op{font-size:26px;text-align:center}
+#matrizen canvas{display:block;width:100%;height:var(--mh,118px);border-radius:4px}
+.name{font-size:22px;line-height:1.15;text-align:center;white-space:nowrap}
+.was{font-size:14px;color:var(--grau);text-align:center;white-space:nowrap}
+#sigma{position:relative}
+#sigma canvas{height:calc(var(--mh,118px) - 22px);touch-action:none;cursor:ew-resize}
+#zwei{height:22px;position:relative}
+#zwei::before,#band{content:"";position:absolute;top:8px;height:6px;border-radius:3px;background:#cfd6e4;left:0;right:0}
+#band{background:var(--s)}
+#zwei input{-webkit-appearance:none;appearance:none;position:absolute;left:0;top:-11px;width:100%;height:44px;margin:0;background:none;pointer-events:none}
+#zwei input::-webkit-slider-runnable-track{height:44px;background:none}
+#zwei input::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:26px;height:26px;margin-top:9px;border-radius:50%;background:var(--s);border:3px solid #fff;box-shadow:0 0 0 1px var(--s);cursor:grab}
+#zwei input::-moz-range-thumb{pointer-events:auto;width:20px;height:20px;border-radius:50%;background:var(--s);border:3px solid #fff;cursor:grab}
+/* Bild t als gewichtete Summe */
+#zerlegung{display:flex;align-items:center;gap:8px;border-top:1px solid var(--linie);padding:12px 3px 4px;min-width:0;overflow:hidden}
+.glied{display:flex;align-items:center;gap:7px;flex:none}
+.glied canvas{width:var(--gb,120px);height:var(--gh,68px);border-radius:5px;display:block;outline:3px solid var(--v)}
+.glied .g{text-align:right;min-width:74px}.glied .g b{display:block;font-size:19px;color:#b55f00}
+.glied .g span{font-size:18px}
+.glied.aus{opacity:.33}.glied.aus canvas{outline:2px dashed var(--grau)}.glied.aus b{text-decoration:line-through}
+.glied.erg canvas{outline-color:var(--s)}
+.plus{font-size:24px;flex:none}.plus.aus{opacity:.33}
+@media(max-width:1000px){#app:not([data-modus=svd]) #frek .nr{display:none}body{font-size:15px}header{gap:8px}#app{padding-left:12px;padding-right:12px}#formel{font-size:26px}.wahl button{padding:0 10px}select{max-width:150px}#werte{gap:12px}.was{font-size:12px}#werte b{font-size:18px}}
+@media(max-height:700px){#app{gap:7px}:root{--mh:88px}.kopf{height:28px}#film,#play{height:36px}#rechnung{gap:6px;padding-top:7px;padding-bottom:8px}#zerlegung{padding:8px 3px 3px}}
+</style></head><body>
+<div id="app" data-modus="beide">
+<header>
+ <div id="formel" aria-label="X gleich U Sigma V transponiert"><span class="m">X</span><span class="r"> = </span><span class="m cu">U</span><span class="r cs">Σ</span><span class="m cv">V</span><sup class="r cv">T</sup></div>
+ <div id="status" role="status"></div>
+ <div class="wahl" id="modus" role="group" aria-label="Was läuft?"><button data-m="orig">Original</button><button data-m="beide">Beide</button><button data-m="svd">SVD</button></div>
+ <button id="zeigrech" aria-pressed="true">Rechnung</button>
+ <select id="quelle" aria-label="Video wählen"></select>
+ <label class="symbol" title="Video aufnehmen oder wählen (erste und letzte 3 s werden entfernt)">
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5 21.5 7v10l-6-3.5z"/></svg>
+  <input id="neu" type="file" accept="video/*" aria-label="Video aufnehmen oder wählen"></label>
+</header>
+<section id="gross">
+ <div class="feld" id="forig"><div class="kopf"><h2>Original</h2><span class="zahl nr"></span></div><div class="bild"><canvas id="orig" role="img" aria-label="Originalbild"></canvas></div></div>
+ <div class="feld" id="frek"><div class="kopf"><h2 id="summe"></h2><span class="zahl nr"></span></div><div class="bild"><canvas id="rek" role="img" aria-label="Bild aus den gewählten Bausteinen"></canvas></div></div>
+</section>
+<div class="leiste"><button id="play" aria-label="Abspielen"></button><canvas id="film" tabindex="0" role="slider" aria-label="Bild des Videos" aria-valuemin="1"></canvas></div>
+<section id="rechnung">
+ <div id="oben">
+  <div class="wahl" id="vorwahl" role="group" aria-label="Auswahl der Bausteine"><button data-v="hg">Hintergrund</button><button data-v="bew">Bewegung</button><button data-v="alles">Alles</button></div>
+  <div class="stufe"><span>Baustein&nbsp;</span><button id="vonm" aria-label="Start eins kleiner">−</button><span id="von" class="zahl k">1</span><button id="vonp" aria-label="Start eins größer">+</button><span>&nbsp;bis&nbsp;</span><button id="bism" aria-label="Ende eins kleiner">−</button><span id="bis" class="zahl k">1</span><button id="bisp" aria-label="Ende eins größer">+</button></div>
+  <div id="werte"><span>Speicher<b class="zahl" id="speicher"></b></span><span>Fehler<b class="zahl" id="fehler"></b></span></div>
+ </div>
+ <div id="matrizen">
+  <div class="name" id="nx"></div><div></div><div class="name m cu">U</div><div></div><div class="name r cs">Σ</div><div></div><div class="name cv"><span class="m">V</span><sup class="r">T</sup></div>
+  <canvas id="mx" role="img" aria-label="Matrix aus den gewählten Bausteinen"></canvas><div class="op r">=</div><canvas id="mu" role="img" aria-label="Matrix U"></canvas><div class="op">·</div>
+  <div id="sigma"><canvas id="ms" role="img" aria-label="Singulärwerte"></canvas><div id="zwei"><i id="band"></i><input id="vonr" type="range" min="1" value="1" aria-label="Erster Baustein"><input id="bisr" type="range" min="1" value="1" aria-label="Letzter Baustein"></div></div>
+  <div class="op">·</div><canvas id="mv" role="img" aria-label="Matrix V transponiert"></canvas>
+  <div class="was">eine Zeile = ein Bild</div><div></div><div class="was">Zeit</div><div></div><div class="was">Wichtigkeit (logarithmisch)</div><div></div><div class="was">Bildmuster</div>
+ </div>
+ <div id="zerlegung"></div>
+</section>
+</div>
+<script src="beispiel.js"></script>
+<script>
+'use strict';
+/* X: eine Zeile = ein Bild (alle Farbwerte hintereinander), m Zeilen, n = 3*Breite*Hoehe Spalten.
+   X = U S V^T.  Gespeichert: V (Zeile i = v_i^T) und C = U S, also  Bild t = Summe_i C[t,i] * v_i^T. */
+const SCHNITT=3, MAXBILDER=120, PIXEL=384*216, BEHALTEN=3, TEIL=10;
+const $=i=>document.getElementById(i);
+const leinwand=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+let D=null, t=0, von=1, bis=1, spielt=false, beschaeftigt=false, rest=null, bildd=null;
+
+/* ---------- SVD im Hintergrund (Worker) ---------- */
+function svdWorker(){
+ onmessage=e=>{
+  const {X,m,n}=e.data, G=Array.from({length:m},()=>new Float64Array(m)), B=6144;
+  // X X^T (nur m x m), blockweise
+  const Y=new Float32Array(m*B);
+  for(let a=0;a<n;a+=B){const b=Math.min(B,n-a);
+   for(let i=0;i<m;i++)for(let p=0,q=i*n+a,r=i*B;p<b;p++)Y[r+p]=X[q+p];
+   for(let i=0;i<m;i++)for(let j=0;j<=i;j++){let s=0;for(let p=i*B,q=j*B,z=p+b;p<z;p++,q++)s+=Y[p]*Y[q];G[i][j]+=s}
+   postMessage({p:.35*Math.min(1,(a+b)/n)})}
+  for(let i=0;i<m;i++)for(let j=0;j<i;j++)G[j][i]=G[i][j];
+  // Eigenwerte von X X^T: Jacobi-Verfahren;  Q[i] = Eigenvektor i
+  const Q=Array.from({length:m},(_,i)=>{const q=new Float64Array(m);q[i]=1;return q});
+  let sp=0;for(let i=0;i<m;i++)sp+=G[i][i];
+  for(let lauf=0;lauf<30;lauf++){let off=0;
+   for(let i=0;i<m;i++)for(let j=0;j<i;j++)off+=G[i][j]**2;
+   if(Math.sqrt(off)<=1e-13*sp)break;
+   for(let p=0;p<m-1;p++)for(let q=p+1;q<m;q++){const g=G[p][q];if(Math.abs(g)<1e-300)continue;
+    const th=(G[q][q]-G[p][p])/(2*g),ta=(th<0?-1:1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(ta*ta+1),s=ta*c;
+    for(let r=0;r<m;r++){const x=G[r][p],y=G[r][q];G[r][p]=c*x-s*y;G[r][q]=s*x+c*y}
+    const P=G[p],R=G[q],A=Q[p],Z=Q[q];
+    for(let r=0;r<m;r++){let x=P[r],y=R[r];P[r]=c*x-s*y;R[r]=s*x+c*y;x=A[r];y=Z[r];A[r]=c*x-s*y;Z[r]=s*x+c*y}}}
+  const ord=[...Array(m).keys()].sort((a,b)=>G[b][b]-G[a][a]);
+  const S=new Float64Array(m),C=new Float64Array(m*m),V=new Float32Array(m*n),W=new Float64Array(m*m);
+  ord.forEach((o,i)=>{const s=Math.sqrt(Math.max(0,G[o][o]));S[i]=s;
+   let z=0;for(let r=0;r<m;r++)z+=Q[o][r];const v=z<0?-1:1;
+   for(let r=0;r<m;r++){const u=v*Q[o][r];C[r*m+i]=u*s;W[i*m+r]=s>1e-6*S[0]?u/s:0}});
+  // v_i^T = u_i^T X / s_i
+  for(let a=0;a<n;a+=B){const b=Math.min(B,n-a);
+   for(let i=0;i<m;i++)for(let p=0,q=i*n+a,r=i*B;p<b;p++)Y[r+p]=X[q+p];
+   for(let i=0;i<m;i++){const v=V.subarray(i*n+a,i*n+a+b);
+    for(let r=0;r<m;r++){const w=W[i*m+r];if(w)for(let p=0,q=r*B;p<b;p++,q++)v[p]+=w*Y[q]}}
+   postMessage({p:.35+.65*Math.min(1,(a+b)/n)})}
+  postMessage({S,C,V},[V.buffer]);
+ }}
+function svd(X,m,n){return new Promise((ok,nein)=>{
+ const u=URL.createObjectURL(new Blob(['('+svdWorker+')()'],{type:'text/javascript'})),w=new Worker(u),ende=()=>{w.terminate();URL.revokeObjectURL(u)};
+ w.onmessage=e=>{if('p' in e.data)melde('SVD wird berechnet: '+Math.round(100*e.data.p)+' %');else{ende();ok(e.data)}};
+ w.onerror=e=>{ende();nein(Error('SVD fehlgeschlagen: '+e.message))};w.postMessage({X,m,n})})}
+
+/* ---------- Speicher auf dem Gerät ---------- */
+let dbv;
+const db=()=>dbv||(dbv=new Promise((ok,nein)=>{const r=indexedDB.open('video-svd',1);
+ r.onupgradeneeded=()=>{r.result.createObjectStore('liste',{keyPath:'id'});r.result.createObjectStore('daten')};
+ r.onsuccess=()=>ok(r.result);r.onerror=()=>nein(r.error)}));
+const hole=async(s,f)=>{const d=await db();return new Promise((ok,nein)=>{const r=f(d.transaction(s).objectStore(s));r.onsuccess=()=>ok(r.result);r.onerror=()=>nein(r.error)})};
+const schreibe=async f=>{const d=await db();return new Promise((ok,nein)=>{const x=d.transaction(['liste','daten'],'readwrite');
+ x.oncomplete=()=>ok();x.onerror=x.onabort=()=>nein(x.error||Error('Speicher voll'));f(x.objectStore('liste'),x.objectStore('daten'))})};
+const liste=async()=>{try{return(await hole('liste',s=>s.getAll())).sort((a,b)=>b.zeit-a.zeit)}catch{return[]}};
+async function sichere(id,name,zeit,v){
+ // V in Stücken speichern: ein einzelner Eintrag darf im Browser nicht beliebig groß sein
+ const s=(x,V)=>schreibe((l,d)=>{l.put({id,name,zeit});d.put({...x,V:null,teile:V?Math.ceil(x.m/TEIL):0},id);
+  if(V)for(let i=0,n=3*x.w*x.h;i*TEIL<x.m;i++)d.put(V.slice(i*TEIL*n,(i+1)*TEIL*n),id+':'+i)});
+ try{await s(v,v.V)}catch{await s(v,null)}                        // zu wenig Platz: nur die Bilder, SVD wird beim Laden neu berechnet
+ const alt=(await liste()).filter(e=>e.id!=='beispiel').slice(BEHALTEN);
+ if(alt.length)await schreibe((l,d)=>alt.forEach(e=>{l.delete(e.id);d.delete(e.id);d.delete(IDBKeyRange.bound(e.id+':',e.id+':z'))}))}
+async function ladeDaten(id){
+ const v=await hole('daten',s=>s.get(id));if(!v||!v.teile)return v;
+ const n=3*v.w*v.h;v.V=new Float32Array(v.m*n);
+ for(let i=0;i<v.teile;i++){const a=await hole('daten',s=>s.get(id+':'+i));if(!a){v.V=null;break}v.V.set(a,i*TEIL*n)}
+ return v}
+
+/* ---------- Video -> Matrix X (ohne die ersten und letzten 3 s) ---------- */
+const warte=(el,ev,ms)=>new Promise((ok,nein)=>{const z=setTimeout(()=>nein(Error('Das Video lässt sich nicht lesen.')),ms);
+ el.addEventListener(ev,()=>{clearTimeout(z);ok()},{once:true});el.addEventListener('error',()=>{clearTimeout(z);nein(Error('Dieses Videoformat wird nicht unterstützt.'))},{once:true})});
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function leseVideo(datei){
+ const v=document.createElement('video'),u=URL.createObjectURL(datei);
+ v.muted=true;v.playsInline=true;v.preload='auto';v.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none';
+ document.body.append(v);
+ try{
+  const da=warte(v,'loadeddata',20000);v.src=u;v.load();await da;
+  await Promise.race([v.play().catch(()=>{}),pause(1500)]);v.pause();      // Safari zeichnet sonst schwarze Bilder
+  const L=v.duration;
+  if(!isFinite(L)||L<2*SCHNITT+1)throw Error('Das Video ist zu kurz: mindestens '+(2*SCHNITT+2)+' Sekunden aufnehmen.');
+  const dauer=L-2*SCHNITT,m=Math.min(MAXBILDER,Math.max(2,Math.floor(dauer*15))),fps=m/dauer;
+  const f=Math.sqrt(PIXEL/(v.videoWidth*v.videoHeight)),w=Math.round(v.videoWidth*f),h=Math.round(v.videoHeight*f),n=3*w*h;
+  const X=new Uint8Array(m*n),c=leinwand(w,h),g=c.getContext('2d',{willReadFrequently:true}),o=$('orig');o.width=w;o.height=h;
+  for(let i=0;i<m;i++){
+   const neu=v.requestVideoFrameCallback?new Promise(r=>v.requestVideoFrameCallback(r)):pause(60);
+   const s=warte(v,'seeked',10000);v.currentTime=SCHNITT+(i+.5)/fps;await s;await Promise.race([neu,pause(150)]);
+   g.drawImage(v,0,0,w,h);zeile(g.getImageData(0,0,w,h).data,X,i*n);o.getContext('2d').drawImage(c,0,0);
+   melde('Bilder werden gelesen: '+(i+1)+' von '+m)}
+  return{X,m,w,h,fps}
+ }finally{v.removeAttribute('src');v.load();v.remove();URL.revokeObjectURL(u)}}
+function zeile(d,X,q){for(let p=0;p<d.length;p+=4){X[q++]=d[p];X[q++]=d[p+1];X[q++]=d[p+2]}}
+async function leseBeispiel(){
+ const{w,h,fps,f}=BEISPIEL,m=f.length,n=3*w*h,X=new Uint8Array(m*n),g=leinwand(w,h).getContext('2d',{willReadFrequently:true});
+ for(let i=0;i<m;i++){const b=new Image();b.src='data:image/jpeg;base64,'+f[i];await b.decode();g.drawImage(b,0,0);zeile(g.getImageData(0,0,w,h).data,X,i*n)}
+ return{X,m,w,h,fps}}
+
+/* ---------- Anzeige ---------- */
+const U_='#00808c',S_='#E07B00',V_='#1F4FD1',AUS='#c3cad9';
+const zahl=x=>(x<0?'−':'')+Math.abs(Math.round(x)).toLocaleString('de-DE'), proz=x=>(100*x).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
+const rein=i=>i>=von-1&&i<bis;                             // Baustein i (ab 0) gewählt?
+function melde(s,fehler){$('status').textContent=s||'';$('status').className=fehler?'fehler':''}
+function male(c,w,h,f){c.width=w;c.height=h;const g=c.getContext('2d'),I=g.createImageData(w,h),d=I.data;for(let p=0,q=0;p<d.length;p+=4,q+=3){d[p]=f(q);d[p+1]=f(q+1);d[p+2]=f(q+2);d[p+3]=255}g.putImageData(I,0,0)}
+function komponente(c,i){                                 // v_1 als Bild; ab v_2: Grau = 0, heller = positiv, dunkler = negativ
+ const{V,C,m,n,w,h}=D,a=i*n;
+ if(i===0){let s=0;for(let r=0;r<m;r++)s+=C[r*m];s/=m;return male(c,w,h,q=>s*V[a+q])}
+ const b=[];for(let q=0;q<n;q+=97)b.push(Math.abs(V[a+q]));b.sort((x,y)=>x-y);
+ const s=127/(b[Math.floor(.995*b.length)]||1);male(c,w,h,q=>128+s*V[a+q])}
+function zeige(v){
+ D=v;D.n=3*D.w*D.h;t=0;von=bis=1;spielt=false;rest=new Float32Array(D.n);
+ const{C,m}=D;D.s=new Float64Array(m);                     // sigma_i = Länge der Spalte i von U S
+ for(let i=0;i<m;i++){let s=0;for(let r=0;r<m;r++)s+=C[r*m+i]**2;D.s[i]=Math.sqrt(s)}
+ D.q=D.s.reduce((a,b)=>a+b*b,0);D.mini=new Map;D.zeile=linie();
+ for(const i of['orig','rek']){$(i).width=D.w;$(i).height=D.h}
+ bildd=$('orig').getContext('2d').createImageData(D.w,D.h);bildd.data.fill(255);
+ $('vonr').max=$('bisr').max=m;$('film').setAttribute('aria-valuemax',m);
+ masse();filmBau();malK();malBild()}
+function linie(){                                          // Pixelzeile mit der meisten Bewegung: diese Spalten von X werden als Matrix gezeigt
+ const{V,s,w,h}=D,z=new Float64Array(h);
+ for(let i=1;i<Math.min(12,D.m);i++)for(let y=0;y<h;y++){let q=0;const a=i*D.n+3*w*y;for(let p=0;p<3*w;p+=3)q+=V[a+p]**2;z[y]+=q*s[i]*s[i]}
+ let b=0;for(let y=1;y<h;y++)if(z[y]>z[b])b=y;return b}
+function masse(){                                          // Größe der Bausteine aus dem freien Platz
+ const q=D.w/D.h,h=innerHeight<=700?56:Math.min(92,innerHeight*.085),b=Math.max(40,Math.min(h*q,($('zerlegung').clientWidth-600)/4));
+ const s=document.documentElement.style;s.setProperty('--gb',Math.round(b)+'px');s.setProperty('--gh',Math.round(b/q)+'px');malSigma()}
+
+/* Matrizen: alle Werte sind echt; von den n Spalten (X, V) ist eine Pixelzeile des Bildes zu sehen */
+function malMatrizen(){
+ const{V,C,X,m,n,w,s,zeile}=D,a=3*w*zeile,g0=von>1?128:0,Z=new Float32Array(3*w);
+ const c=$('mx');c.width=w;c.height=m;const g=c.getContext('2d'),I=g.createImageData(w,m),d=I.data;
+ for(let r=0;r<m;r++){Z.fill(0);
+  for(let i=von-1;i<bis;i++){const k=C[r*m+i],o=i*n+a;for(let p=0;p<3*w;p++)Z[p]+=k*V[o+p]}
+  for(let x=0,p=4*w*r,q=0;x<w;x++,p+=4){d[p]=g0+Z[q++];d[p+1]=g0+Z[q++];d[p+2]=g0+Z[q++];d[p+3]=255}}
+ g.putImageData(I,0,0);D.xbild=leinwand(w,m);D.xbild.getContext('2d').drawImage(c,0,0);
+ // U und V^T: die ersten Spalten bzw. Zeilen; gewählte farbig, weggelassene blass
+ const K=D.K=Math.min(m,Math.max(12,Math.min(24,bis+3)));
+ const misch=(x,f)=>{x=Math.max(-1,Math.min(1,x));const z=Math.abs(x),e=x<0?[22,36,74]:f;return e.map(y=>255+(y-255)*z)};
+ const ub=leinwand(K,m),ug=ub.getContext('2d'),J=ug.createImageData(K,m);
+ for(let i=0;i<K;i++)for(let r=0;r<m;r++){const x=s[i]>0?C[r*m+i]/s[i]*Math.sqrt(m)/2:0,f=misch(x,[0,128,140]),p=4*(r*K+i);J.data[p]=f[0];J.data[p+1]=f[1];J.data[p+2]=f[2];J.data[p+3]=rein(i)?255:45}
+ ug.putImageData(J,0,0);D.ubild=ub;
+ const vb=leinwand(w,K),vg=vb.getContext('2d'),L=vg.createImageData(w,K);
+ for(let i=0;i<K;i++){const o=i*n+a;let mx=1e-12;for(let p=0;p<3*w;p++)mx=Math.max(mx,Math.abs(V[o+p]));
+  for(let x=0;x<w;x++){const f=misch((V[o+3*x]+V[o+3*x+1]+V[o+3*x+2])/(1.6*mx),[31,79,209]),p=4*(i*w+x);L.data[p]=f[0];L.data[p+1]=f[1];L.data[p+2]=f[2];L.data[p+3]=rein(i)?255:45}}
+ vg.putImageData(L,0,0);const vc=$('mv');scharf(vc,vb);malZeile()}
+function scharf(c,b){const r=devicePixelRatio||1;c.width=Math.round(c.clientWidth*r)||1;c.height=Math.round(c.clientHeight*r)||1;const g=c.getContext('2d');g.imageSmoothingEnabled=false;g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(b,0,0,c.width,c.height);return g}
+function malZeile(){                                       // aktuelles Bild t = Zeile t in X und U
+ for(const[i,b]of[['mx',D.xbild],['mu',D.ubild]]){const c=$(i),g=scharf(c,b),r=devicePixelRatio||1,y=(t+.5)/D.m*c.height;
+  g.fillStyle='#fff';g.fillRect(0,y-3*r,c.width,6*r);g.fillStyle=S_;g.fillRect(0,y-1.75*r,c.width,3.5*r)}}
+function malSigma(){if(!$('ms').clientWidth)return;                                       // Balken wie auf der Folie: behalten = gefüllt, weggelassen = gestrichelt
+ const c=$('ms'),r=devicePixelRatio||1,W=c.width=Math.round(c.clientWidth*r)||1,H=c.height=Math.round(c.clientHeight*r)||1,g=c.getContext('2d'),{s,m}=D;
+ let l=m-1;while(l>1&&s[l]<1e-3*s[0])l--;                  // bei zentralen Nullen nicht ins Bodenlose
+ const u=Math.log(s[l]*.6),o=Math.log(s[0]),x=i=>(13*r)+(W-26*r)*(m>1?i/(m-1):0),b=Math.max(1.5*r,(W-26*r)/m*.68);
+ for(let i=0;i<m;i++){const h=Math.max(2*r,(Math.log(Math.max(s[i],1e-9))-u)/(o-u)*(H-4*r)),y=H-h;
+  if(rein(i)){g.fillStyle=S_;g.fillRect(x(i)-b/2,y,b,h)}else{g.fillStyle=AUS;g.globalAlpha=.55;g.fillRect(x(i)-b/2,y,b,h);g.globalAlpha=1}}
+ g.font=`${17*r}px MI,serif`;g.fillStyle='#b55f00';g.textBaseline='top';g.fillText('σ',x(0)+b/2+5*r,1*r);g.font=`${12*r}px MR,serif`;g.fillText('1',x(0)+b/2+15*r,8*r);
+ g.font=`${14*r}px system-ui,sans-serif`;g.fillText('= '+zahl(s[0]),x(0)+b/2+25*r,3*r)}
+
+/* Bild t = Summe der gewählten Bausteine, mit den Gewichten sigma_i u_ti */
+let glieder=[];
+function bauZerlegung(){
+ const Z=$('zerlegung'),k=bis-von+1,m=D.m,teile=[];glieder=[];
+ const ix=i=>`<sub class="r">${i+1}</sub>`;
+ const neu=(h,kl)=>{const e=document.createElement('div');e.className=kl;e.innerHTML=h;return e};
+ const erg=neu(`<div class="g" style="min-width:0"><span id="zt"></span></div>`,'glied erg');const ec=leinwand(D.w,D.h);erg.append(ec);teile.push(erg,neu('=','plus r'));
+ const liste=k<=3?[0,1,2].map(j=>von-1+j).filter(i=>i<m):[von-1,von,-1,bis-1];
+ liste.forEach((i,j)=>{
+  if(i<0){teile.push(neu('+ ⋯','plus r'));return}
+  const aus=rein(i)?'':' aus';if(j)teile.push(neu('+','plus r'+aus));
+  const e=neu(`<div class="g"><b class="zahl"></b><span><span class="m cs">σ</span><sub class="r cs">${i+1}</sub><span class="m cu"> u</span><sub class="r cu zt"></sub></span></div>`,'glied'+aus);
+  let c=D.mini.get(i);if(!c){const voll=leinwand(1,1);komponente(voll,i);c=leinwand(240,Math.round(240*D.h/D.w));c.getContext('2d').drawImage(voll,0,0,c.width,c.height);c.setAttribute('role','img');c.setAttribute('aria-label','Bildmuster v'+(i+1));D.mini.set(i,c)}
+  const n=neu(`<span class="m cv" style="font-size:20px">v</span><sub class="r cv">${i+1}</sub><sup class="r cv" style="margin-left:-.4em">T</sup>`,'');
+  e.append(c,n);teile.push(e);glieder.push({i,b:e.querySelector('b'),z:e.querySelector('.zt')})});
+ Z.replaceChildren(...teile);glieder.erg=ec;glieder.zt=erg.querySelector('#zt')}
+function malZerlegung(){
+ glieder.zt.innerHTML='Bild '+(t+1);const g=glieder.erg.getContext('2d');g.drawImage($('rek'),0,0);
+ for(const x of glieder){x.b.textContent=zahl(D.C[t*D.m+x.i]);x.z.textContent=(t+1)+','+(x.i+1)}}
+
+function malK(){
+ const m=D.m,k=bis-von+1;
+ $('von').textContent=$('vonr').value=von;$('bis').textContent=$('bisr').value=bis;
+ $('vonm').disabled=von<=1;$('vonp').disabled=von>=m;$('bism').disabled=bis<=1;$('bisp').disabled=bis>=m;
+ const x=v=>`calc(13px + (100% - 26px)*${(v-1)/(m-1)})`;$('band').style.left=x(von);$('band').style.right=`calc(100% - ${x(bis)})`;
+ $('vonr').style.zIndex=von>m/2?1:0;                       // liegen beide Griffe rechts, muss der linke erreichbar bleiben
+ const b=i=>`<span class="m cs">σ</span><sub class="r cs">${i}</sub><span class="m cu">u</span><sub class="r cu">${i}</sub><span class="m cv">v</span><sub class="r cv">${i}</sub><sup class="r cv" style="margin-left:-.35em">T</sup>`,pl='<span class="r"> + </span>';
+ $('summe').innerHTML=k<=3?Array.from({length:k},(_,j)=>b(von+j)).join(pl):b(von)+pl+b(von+1)+pl+'<span class="r">⋯</span>'+pl+b(bis);
+ $('nx').innerHTML=von===1&&bis===m?'<span class="m">X</span>':von===1?`<span class="m">X</span><sub class="r">${bis}</sub>`:bis===m?`<span class="m">X</span><span class="r"> − </span><span class="m">X</span><sub class="r">${von-1}</sub>`:`<span class="m">X</span><sub class="r">${bis}</sub><span class="r"> − </span><span class="m">X</span><sub class="r">${von-1}</sub>`;
+ let f=0;for(let i=0;i<m;i++)if(!rein(i))f+=D.s[i]**2;
+ $('speicher').textContent=proz(Math.min(1,k*(m+D.n+1)/(m*D.n)));$('fehler').textContent=proz(Math.sqrt(f/D.q));
+ const w=von===1&&bis===1?'hg':von===2&&bis===m?'bew':von===1&&bis===m?'alles':'';document.querySelectorAll('#vorwahl button').forEach(e=>e.setAttribute('aria-pressed',e.dataset.v===w));
+ malSigma();malMatrizen();bauZerlegung()}
+function malBild(){
+ const{X,V,C,m,n}=D,a=t*n,d=bildd.data;
+ if(modus!=='svd'){for(let p=0,q=a;p<d.length;p+=4){d[p]=X[q++];d[p+1]=X[q++];d[p+2]=X[q++]}
+  $('orig').getContext('2d').putImageData(bildd,0,0)}
+ const viel=2*(bis-von+1)>m;                               // viele Bausteine: Original minus die übrigen (weniger Rechnung)
+ if(viel)for(let q=0;q<n;q++)rest[q]=X[a+q];else rest.fill(0);
+ for(let i=0;i<m;i++){const drin=rein(i);if(drin===viel)continue;
+  const c=viel?-C[t*m+i]:C[t*m+i],o=i*n;if(c)for(let q=0;q<n;q++)rest[q]+=c*V[o+q]}
+ const g0=von>1?128:0;                                     // ohne Baustein 1: Grau = 0, wie bei den Bildmustern
+ for(let p=0,q=0;p<d.length;p+=4){d[p]=g0+rest[q++];d[p+1]=g0+rest[q++];d[p+2]=g0+rest[q++]}
+ $('rek').getContext('2d').putImageData(bildd,0,0);
+ document.querySelectorAll('.nr').forEach(e=>e.textContent='Bild '+(t+1)+' von '+m);$('film').setAttribute('aria-valuenow',t+1);
+ $('play').innerHTML=spielt?'<svg width="20" height="20" fill="currentColor"><path d="M3 2h5v16H3zM12 2h5v16h-5z"/></svg>':'<svg width="20" height="20" fill="currentColor"><path d="M4 2l14 8-14 8z"/></svg>';
+ $('play').setAttribute('aria-label',spielt?'Anhalten':'Abspielen');filmMal();malZeile();malZerlegung()}
+let modus='beide';
+function setzeModus(x){modus=x;$('app').dataset.modus=x;document.querySelectorAll('#modus button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===x));$('zeigrech').disabled=x==='orig';neuMalen()}
+function neuMalen(){if(!D)return;masse();malK();malBild()}
+let streifen=null;
+function filmBau(){                                        // Filmstreifen: gleichmäßig verteilte Einzelbilder
+ const F=$('film'),r=devicePixelRatio||1,W=F.width=Math.round(F.clientWidth*r),H=F.height=Math.round(F.clientHeight*r);streifen=leinwand(W,H);if(!D||!W)return;
+ const z=Math.min(D.m,Math.max(1,Math.round(W/(H*D.w/D.h)))),b=W/z,g=streifen.getContext('2d'),c=leinwand(1,1);
+ for(let i=0;i<z;i++){const a=Math.floor((i+.5)/z*D.m)*D.n;male(c,D.w,D.h,q=>D.X[a+q]);
+  const f=Math.max(b/D.w,H/D.h),sw=b/f,sh=H/f;g.drawImage(c,(D.w-sw)/2,(D.h-sh)/2,sw,sh,i*b,0,b-r,H)}}
+function filmMal(){const F=$('film'),g=F.getContext('2d'),r=devicePixelRatio||1,x=(t+.5)/D.m*F.width;g.clearRect(0,0,F.width,F.height);g.drawImage(streifen,0,0);
+ g.fillStyle='#fff';g.fillRect(x-4*r,0,8*r,F.height);g.fillStyle='#D55E00';g.fillRect(x-2.5*r,0,5*r,F.height)}
+
+/* ---------- Bedienung ---------- */
+let letzte=0;
+function lauf(z){if(!spielt)return;const ms=1000/Math.max(8,D.fps);if(z-letzte>=ms-4){letzte=z-letzte>2*ms?z:letzte+ms;t=(t+1)%D.m;malBild()}requestAnimationFrame(lauf)}
+const setzeK=(v,b)=>{if(!D||beschaeftigt)return;von=v;bis=b;malK();malBild()}, grenze=x=>Math.max(1,Math.min(D.m,x));
+const setzeVon=x=>{x=grenze(x);setzeK(x,Math.max(x,bis))}, setzeBis=x=>{x=grenze(x);setzeK(Math.min(x,von),x)};
+const setzeT=x=>{if(!D||beschaeftigt)return;spielt=false;t=Math.max(0,Math.min(D.m-1,x));malBild()};
+const start=()=>{if(!D||beschaeftigt)return;spielt=!spielt;malBild();if(spielt){letzte=performance.now();requestAnimationFrame(lauf)}};
+$('play').onclick=start;
+$('vonm').onclick=()=>setzeVon(von-1);$('vonp').onclick=()=>setzeVon(von+1);$('bism').onclick=()=>setzeBis(bis-1);$('bisp').onclick=()=>setzeBis(bis+1);
+document.querySelectorAll('#modus button').forEach(b=>b.onclick=()=>setzeModus(b.dataset.m));setzeModus('beide');
+$('zeigrech').onclick=()=>{const an=$('app').dataset.rechnung!=='aus';$('app').dataset.rechnung=an?'aus':'an';$('zeigrech').setAttribute('aria-pressed',!an);neuMalen()};
+document.querySelectorAll('#vorwahl button').forEach(b=>b.onclick=()=>D&&setzeK(...{hg:[1,1],bew:[2,D.m],alles:[1,D.m]}[b.dataset.v]));
+{const F=$('ms'),zu=e=>{const r=F.getBoundingClientRect();if(D)setzeBis(Math.round((e.clientX-r.left-13)/(r.width-26)*(D.m-1))+1)};   // über die Balken ziehen: Ende wählen
+ F.onpointerdown=e=>{F.setPointerCapture(e.pointerId);zu(e)};F.onpointermove=e=>{if(F.hasPointerCapture(e.pointerId))zu(e)}}
+$('vonr').oninput=e=>setzeVon(+e.target.value);$('bisr').oninput=e=>setzeBis(+e.target.value);
+{const F=$('film'),zu=e=>{const r=F.getBoundingClientRect();setzeT(Math.floor((e.clientX-r.left)/r.width*(D?D.m:1)))};
+ F.onpointerdown=e=>{F.setPointerCapture(e.pointerId);zu(e)};F.onpointermove=e=>{if(F.hasPointerCapture(e.pointerId))zu(e)};
+ F.onkeydown=e=>{const s={ArrowLeft:-1,ArrowRight:1}[e.key];if(s){e.preventDefault();setzeT(t+s)}else if(e.key===' '){e.preventDefault();start()}}}
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(D){masse();filmBau();malK();malBild()}},150)});
+
+async function auswahl(id){
+ const l=(await liste()).filter(e=>e.id!=='beispiel'),Q=$('quelle');Q.replaceChildren(...l.map(e=>new Option(e.name,e.id)),new Option('Beispiel: Kreuzung','beispiel'));Q.value=id||(l[0]||{id:'beispiel'}).id;return Q.value}
+async function arbeite(f){if(beschaeftigt)return;beschaeftigt=true;spielt=false;document.querySelectorAll('select,input,button').forEach(e=>e.disabled=true);
+ let fehler;try{await f()}catch(e){fehler=e.message||String(e)}
+ document.querySelectorAll('select,input,button').forEach(e=>e.disabled=false);$('zeigrech').disabled=modus==='orig';beschaeftigt=false;
+ if(D){malK();malBild()}melde(fehler,!!fehler)}
+async function lade(id){
+ melde('Wird geladen …');let v=null,e=(await liste()).find(x=>x.id===id);try{v=await ladeDaten(id)}catch{}
+ if(!v){if(id!=='beispiel')throw Error('Diese Aufnahme ist nicht mehr gespeichert.');v=await leseBeispiel()}
+ if(!v.V){Object.assign(v,await svd(v.X,v.m,3*v.w*v.h));sichere(id,e?e.name:'Beispiel',e?e.zeit:0,v).catch(()=>{})}
+ zeige(v)}
+$('quelle').onchange=e=>arbeite(()=>lade(e.target.value).catch(async f=>{await auswahl();throw f}));
+$('neu').onchange=e=>{const d=e.target.files[0];e.target.value='';if(!d)return;const vorher=$('quelle').value;
+ arbeite(async()=>{
+  let v;
+  try{v=await leseVideo(d);Object.assign(v,await svd(v.X,v.m,3*v.w*v.h))}
+  catch(f){if(D){$('orig').width=D.w;$('orig').height=D.h;malBild()}throw f}
+  zeige(v);melde('Wird gespeichert …');
+  const zeit=Date.now(),id='a'+zeit,name='Aufnahme '+new Date(zeit).toLocaleString('de-DE',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  try{await sichere(id,name,zeit,v);await auswahl(id)}
+  catch(f){$('quelle').prepend(new Option(name+' (nicht gespeichert)',id));$('quelle').value=id;throw Error('Nicht gespeichert: zu wenig Speicherplatz.')}})};
+arbeite(async()=>{try{await Promise.all([document.fonts.load('20px MI','σ'),document.fonts.load('20px MR','1')])}catch{}
+ const id=await auswahl();try{await lade(id)}catch(f){if(id==='beispiel')throw f;$('quelle').value='beispiel';await lade('beispiel');throw f}});
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
